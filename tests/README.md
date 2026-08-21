@@ -10,6 +10,7 @@ Feature areas:
 - `subtitles/` — cue construction and SRT formatting
 - `persistence/` — cue revisions, split/merge, undo, and redo
 - `pipeline/` — processing-state rules and the opt-in real model smoke test
+- `evaluation/` — open-movie clips, reference subtitles, and accuracy metrics
 
 Run the large local model smoke test after `setup.ps1`:
 
