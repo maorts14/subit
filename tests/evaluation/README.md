@@ -34,3 +34,39 @@ To rebuild the local dataset from scratch, download the official source files in
 The clip manifest records the source URL, movie offset, duration, and license for
 every sample. The retained five-clip dataset is about 16 MB; full movie masters can
 be deleted after preparation.
+
+## English-to-Hebrew reference
+
+The official 7 MB Sintel trailer contains aligned embedded English and Hebrew SRT
+tracks. Prepare it and run the real local translator with:
+
+```powershell
+.\.venv\Scripts\python.exe tests\evaluation\prepare_sintel_translation_reference.py `
+  .data\evaluation\sintel .runtime\ffmpeg\bin\ffmpeg.exe
+.\.venv\Scripts\python.exe tests\evaluation\run_sintel_translation.py `
+  .data\evaluation\sintel
+```
+
+The embedded 2010 Hebrew track is useful for aligned semantic review, but it stores
+visual word order in reverse and includes spelling errors. The evaluation reports
+that limitation and never treats the raw strings as a modern-Hebrew quality target.
+
+## Modern English-to-Hebrew quality reference
+
+The Johns Hopkins Multitarget TED Talks Task provides a stronger human-translated Hebrew
+reference: its shared test split contains about 2,000 aligned sentences from 30 talks.
+Download its archive, retain a compact deterministic 200-sentence subset, and evaluate with:
+
+```powershell
+curl.exe -L https://www.cs.jhu.edu/~kevinduh/a/multitarget-tedtalks/multitarget-ted.tgz `
+  --output .data\evaluation\mttt\multitarget-ted.tgz
+.\.venv\Scripts\python.exe tests\evaluation\prepare_mttt_reference.py `
+  .data\evaluation\mttt\multitarget-ted.tgz .data\evaluation\mttt\reference
+.\.venv\Scripts\python.exe tests\evaluation\run_mttt_translation.py `
+  .data\evaluation\mttt\reference
+```
+
+This benchmark measures translation text quality with chrF++ and BLEU. Sintel remains the
+video/timing check; MTTT is the modern-Hebrew language-quality check.
+
+Source: [Multitarget TED Talks Task](https://www.cs.jhu.edu/~kevinduh/a/multitarget-tedtalks/).

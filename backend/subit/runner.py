@@ -2,6 +2,7 @@ import json
 import logging
 import threading
 import uuid
+from _thread import LockType
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -41,8 +42,9 @@ def _read_json(path: str | Path) -> dict:
 
 
 class PipelineRunner:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, gpu_lock: LockType | None = None):
         self.settings = settings
+        self.gpu_lock = gpu_lock or threading.Lock()
         self.stop_event = threading.Event()
         self.wake_event = threading.Event()
         self.thread: threading.Thread | None = None
@@ -90,7 +92,8 @@ class PipelineRunner:
 
     def _process_safely(self, run_id: uuid.UUID) -> None:
         try:
-            self._process(run_id)
+            with self.gpu_lock:
+                self._process(run_id)
         except Cancelled:
             self._finish(run_id, "cancelled", "Processing cancelled at a safe checkpoint")
         except Exception as exc:

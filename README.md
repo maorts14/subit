@@ -1,6 +1,6 @@
 # Subit
 
-Subit is a local, accuracy-first proof of concept for generating editable English subtitles from MP4 and MKV movies. It keeps the movie untouched, processes one soundtrack in checkpointed chunks, aligns words to the media timeline, and exports SRT plus diagnostic JSON.
+Subit is a local, accuracy-first proof of concept for generating editable English subtitles from MP4 and MKV movies and translating saved English cue sets into Hebrew. It keeps the movie untouched and exports SRT plus diagnostic JSON.
 
 ## What is included
 
@@ -13,8 +13,11 @@ Subit is a local, accuracy-first proof of concept for generating editable Englis
 - Deterministic two-line cue construction and review warnings
 - Safe cancellation, manual resume, chunk checkpoints, and versioned exports
 - Debounced cue editing, split/merge, undo, and redo
+- Checkpointed English-to-Hebrew translation from any saved English cue set
+- Local TranslateGemma 4B inference in 4-bit precision with retry and OOM batch reduction
+- Editable Hebrew cues, targeted failed-cue retry, and fresh downloads after manual fixes
 
-The POC intentionally excludes translation, speaker diarization, synchronized video playback, accessibility sound captions, authentication, cloud workers, and Temporal.
+The POC intentionally excludes additional translation languages, speaker diarization, synchronized video playback, accessibility sound captions, authentication, cloud workers, and Temporal.
 
 ## Requirements
 
@@ -23,11 +26,12 @@ The POC intentionally excludes translation, speaker diarization, synchronized vi
 - Node.js and npm
 - Docker Desktop
 - NVIDIA GPU recommended; CPU fallback is available but slow
-- Approximately 8 GB free for Python packages, models, and runtime tools
+- Approximately 20 GB free for Python packages, speech models, TranslateGemma, and runtime tools
+- A Hugging Face account with the Gemma license accepted for the first translation-model download
 
 ## Setup
 
-The setup script creates an isolated Python environment, installs frontend dependencies, downloads a project-local FFmpeg build, immediately downloads Large-v3 and English alignment models, and runs a real GPU inference check.
+The setup script creates an isolated Python environment, installs the CUDA-enabled Torch runtime and frontend dependencies, downloads a project-local FFmpeg build, immediately downloads Large-v3 and English alignment models, and runs a real GPU inference check. If Hugging Face is authenticated, it also downloads TranslateGemma; otherwise the script prints the one-time login action.
 
 ```powershell
 .\setup.ps1
@@ -69,6 +73,8 @@ Backend logs are written to `.data/logs/` when using the combined launcher.
 3. Start processing. Subit queues one GPU job and checkpoints each 5–10 minute chunk.
 4. Review confidence warnings and edit cue text or timestamps.
 5. Export SRT and load it alongside the original movie in VLC.
+6. Choose Hebrew to start a separate translation run directly from the saved English cue set.
+7. Review or repair Hebrew warnings, retry only failed batches if needed, and export `movie.he.srt`.
 
 Opening the same source path refreshes the same Project. If its file metadata changed, Subit creates a new Processing Run and never mixes old chunks with the new media.
 
@@ -84,8 +90,15 @@ The real local model test is opt-in because it loads several gigabytes onto the 
 
 ```powershell
 $env:SUBIT_RUN_MODEL_TESTS = "1"
-.\.venv\Scripts\python.exe -m pytest -m model tests\pipeline\test_model_smoke.py
+.\.venv\Scripts\python.exe -m pytest -m model `
+  tests\pipeline\test_model_smoke.py `
+  tests\translation\test_translation_model_smoke.py
 ```
+
+TranslateGemma is gated. Before its first run, accept the model terms at
+[Hugging Face](https://huggingface.co/google/translategemma-4b-it), create a read token,
+and authenticate locally with `.\.venv\Scripts\hf.exe auth login`. Never paste the token
+into the application or commit it to the repository.
 
 See [tests/README.md](tests/README.md) for the feature test layout.
 
@@ -93,7 +106,9 @@ See [tests/README.md](tests/README.md) for the feature test layout.
 
 - Opening the library uses one project query plus select-in reads for tracks and runs.
 - Starting a run inserts one run and updates the selected track in one transaction.
+- Starting translation uses three reads (cue set, cues, and owning project), then snapshots the revision and inserts the output Cue Set, Translation Run, and all batches in one transaction.
 - Progress performs one rate-limited write per stage or chunk checkpoint.
+- Each translation batch uses four bounded ORM reads (run, batch, existing output range, and batch totals) and one write transaction for up to 40 cues plus progress.
 - A settled cue edit reads its neighbors, updates the cue, inserts one revision, and advances the revision cursor in one transaction.
 - Export reads the active cue set once, writes a versioned file, and updates one artifact reference.
 
@@ -107,4 +122,4 @@ The straightforward ORM shape is intentional: these are low-frequency local inte
 - The API and Vite server bind to `127.0.0.1` only.
 - Existing embedded subtitles are ignored by the generation pipeline.
 
-Domain terminology is recorded in [CONTEXT.md](CONTEXT.md). The deliberate Postgres decision is recorded in [ADR 0001](docs/adr/0001-postgres-for-local-poc.md).
+Domain terminology is recorded in [CONTEXT.md](CONTEXT.md). The deliberate Postgres and local translation-provider decisions are recorded in [ADR 0001](docs/adr/0001-postgres-for-local-poc.md) and [ADR 0002](docs/adr/0002-local-translation-provider.md).

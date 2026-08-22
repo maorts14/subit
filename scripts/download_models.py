@@ -1,4 +1,6 @@
 from faster_whisper.utils import download_model
+from huggingface_hub import get_token, snapshot_download
+from huggingface_hub.errors import HfHubHTTPError
 from subit.config import get_settings
 
 
@@ -16,6 +18,20 @@ def main() -> None:
         model_dir=str(settings.model_dir),
     )
     del model
+    if get_token():
+        print("Downloading TranslateGemma 4B (Gemma license acceptance required)...")
+        try:
+            snapshot_download(
+                settings.translation_model,
+                cache_dir=str(settings.model_dir),
+            )
+        except HfHubHTTPError as error:
+            print(f"TranslateGemma access is not ready: {error}")
+    else:
+        print(
+            "TranslateGemma was not downloaded because Hugging Face is not authenticated. "
+            "Accept the Gemma license and run: .\\.venv\\Scripts\\hf.exe auth login"
+        )
     print(f"Models are ready in {settings.model_dir}")
 
 

@@ -9,13 +9,16 @@ description = "Local, accuracy-first movie subtitle generation POC"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "accelerate==1.14.0",
   "alembic==1.19.1",
+  "bitsandbytes==0.50.1",
   "fastapi==0.141.1",
   "faster-whisper==1.2.1",
   "nvidia-cublas-cu12==12.9.2.10",
   "nvidia-cudnn-cu12==9.24.0.43",
   "psycopg[binary]==3.3.4",
   "pydantic-settings==2.15.0",
+  "sentencepiece==0.2.2",
   "sqlalchemy==2.0.52",
   "uvicorn[standard]==0.41.0",
   "whisperx==3.8.6",
@@ -26,6 +29,7 @@ dev = [
   "httpx==0.28.1",
   "pytest==9.1.1",
   "ruff==0.15.6",
+  "sacrebleu==2.6.0",
 ]
 
 [tool.setuptools.packages.find]

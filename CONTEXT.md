@@ -1,6 +1,6 @@
 # Subtitle Generation
 
-This context turns one movie soundtrack into editable, timed English subtitle cues while preserving every processing attempt and correction.
+This context turns one movie soundtrack into editable, timed subtitle cues while preserving every transcription, translation, and correction.
 
 ## Media
 
@@ -33,9 +33,27 @@ One editable subtitle block with start time, end time, text, confidence, and rev
 _Avoid_: Word, transcript segment
 
 **Cue Set**:
-The ordered collection of Cues produced by one Processing Run, including its revision position.
+An ordered, editable collection of Cues in one language, including its revision position.
 _Avoid_: Transcript, SRT
 
 **Cue Revision**:
 One reversible editing operation over one or more Cues.
 _Avoid_: Cue version, audit log
+
+## Translation
+
+**Translation Run**:
+One attempt to translate an exact Cue Set revision into one target language.
+_Avoid_: Processing Run, live translation
+
+**Source Cue Set**:
+The immutable Cue Set revision selected as the input to a Translation Run.
+_Avoid_: Current cues, English file
+
+**Translated Cue Set**:
+The editable target-language Cue Set produced by a Translation Run while preserving the source cue order and timing.
+_Avoid_: Translation batch, translated SRT
+
+**Translation Batch**:
+A checkpointed consecutive range of source Cues translated together with nearby context.
+_Avoid_: Cue Set, request

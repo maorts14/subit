@@ -22,6 +22,27 @@ export type Run = {
   started_at: string | null
   completed_at: string | null
   cue_set_id: string | null
+  cue_set_revision: number | null
+}
+
+export type TranslationRun = {
+  id: string
+  project_id: string
+  source_cue_set_id: string
+  source_revision: number
+  output_cue_set_id: string | null
+  target_language: string
+  status: string
+  stage: string
+  progress: number
+  message: string
+  error_message: string | null
+  cancel_requested: boolean
+  total_cues: number
+  failed_cues: number
+  created_at: string
+  started_at: string | null
+  completed_at: string | null
 }
 
 export type Project = {
@@ -38,11 +59,13 @@ export type Project = {
   updated_at: string
   audio_tracks: AudioTrack[]
   latest_run: Run | null
+  translation_runs: TranslationRun[]
 }
 
 export type Cue = {
   id: string
   cue_set_id: string
+  source_cue_id: string | null
   position: number
   start_ms: number
   end_ms: number
@@ -53,7 +76,10 @@ export type Cue = {
 
 export type CueSet = {
   id: string
-  run_id: string
+  run_id: string | null
+  language: string
+  source_cue_set_id: string | null
+  source_revision: number | null
   revision_cursor: number
   can_undo: boolean
   can_redo: boolean

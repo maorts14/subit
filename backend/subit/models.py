@@ -49,6 +49,9 @@ class Project(Base):
     runs: Mapped[list["ProcessingRun"]] = relationship(
         cascade="all, delete-orphan", back_populates="project"
     )
+    translation_runs: Mapped[list["TranslationRun"]] = relationship(
+        cascade="all, delete-orphan", back_populates="project"
+    )
 
 
 class AudioTrack(Base):
@@ -139,13 +142,18 @@ class CueSet(Base):
     __tablename__ = "cue_sets"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    run_id: Mapped[uuid.UUID] = mapped_column(
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("processing_runs.id", ondelete="CASCADE"), unique=True
     )
+    language: Mapped[str] = mapped_column(String(20), default="en")
+    source_cue_set_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("cue_sets.id", ondelete="SET NULL"), index=True
+    )
+    source_revision: Mapped[int | None] = mapped_column(Integer)
     revision_cursor: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
-    run: Mapped[ProcessingRun] = relationship(back_populates="cue_set")
+    run: Mapped[ProcessingRun | None] = relationship(back_populates="cue_set")
     cues: Mapped[list["Cue"]] = relationship(cascade="all, delete-orphan", back_populates="cue_set")
     revisions: Mapped[list["CueRevision"]] = relationship(
         cascade="all, delete-orphan", back_populates="cue_set"
@@ -159,6 +167,9 @@ class Cue(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     cue_set_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("cue_sets.id", ondelete="CASCADE"), index=True
+    )
+    source_cue_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("cues.id", ondelete="SET NULL"), index=True
     )
     position: Mapped[int] = mapped_column(Integer)
     start_ms: Mapped[int] = mapped_column(BigInteger)
@@ -184,3 +195,65 @@ class CueRevision(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     cue_set: Mapped[CueSet] = relationship(back_populates="revisions")
+
+
+class TranslationRun(Base):
+    __tablename__ = "translation_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    source_cue_set_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cue_sets.id", ondelete="CASCADE"), index=True
+    )
+    source_revision: Mapped[int] = mapped_column(Integer)
+    output_cue_set_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("cue_sets.id", ondelete="SET NULL"), unique=True
+    )
+    target_language: Mapped[str] = mapped_column(String(20))
+    provider: Mapped[str] = mapped_column(String(80))
+    model: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    stage: Mapped[str] = mapped_column(String(30), default="queued")
+    progress: Mapped[float] = mapped_column(Float, default=0.0)
+    config: Mapped[dict] = mapped_column(JSON)
+    config_hash: Mapped[str] = mapped_column(String(64))
+    message: Mapped[str] = mapped_column(Text, default="Waiting to translate")
+    error_message: Mapped[str | None] = mapped_column(Text)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    total_cues: Mapped[int] = mapped_column(Integer)
+    failed_cues: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    project: Mapped[Project] = relationship(back_populates="translation_runs")
+    source_cue_set: Mapped[CueSet] = relationship(foreign_keys=[source_cue_set_id])
+    output_cue_set: Mapped[CueSet | None] = relationship(foreign_keys=[output_cue_set_id])
+    batches: Mapped[list["TranslationBatch"]] = relationship(
+        cascade="all, delete-orphan", back_populates="run"
+    )
+
+
+class TranslationBatch(Base):
+    __tablename__ = "translation_batches"
+    __table_args__ = (UniqueConstraint("run_id", "batch_index"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("translation_runs.id", ondelete="CASCADE"), index=True
+    )
+    batch_index: Mapped[int] = mapped_column(Integer)
+    start_position: Mapped[int] = mapped_column(Integer)
+    end_position: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(30), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    failed_cues: Mapped[int] = mapped_column(Integer, default=0)
+    input_payload: Mapped[dict] = mapped_column(JSON)
+    output_payload: Mapped[dict | None] = mapped_column(JSON)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    run: Mapped[TranslationRun] = relationship(back_populates="batches")

@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     device: str = "cuda"
     compute_type: str = "int8_float16"
     chunk_seconds: int = 600
+    translation_provider: str = "translategemma"
+    translation_model: str = "google/translategemma-4b-it"
+    translation_batch_size: int = 40
+    translation_context_cues: int = 4
+    translation_max_batch_characters: int = 5000
+    translation_max_new_tokens: int = 2048
+    translation_retry_attempts: int = 3
 
     @property
     def ffmpeg_path(self) -> Path:
