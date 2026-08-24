@@ -1,3 +1,4 @@
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,17 +9,22 @@ from fastapi.staticfiles import StaticFiles
 from subit.api import router
 from subit.config import get_settings
 from subit.runner import PipelineRunner
+from subit.translation_runner import TranslationRunner
 
 settings = get_settings()
-runner = PipelineRunner(settings)
+gpu_lock = threading.Lock()
+runner = PipelineRunner(settings, gpu_lock)
+translation_runner = TranslationRunner(settings, gpu_lock)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     runner.start()
+    translation_runner.start()
     try:
         yield
     finally:
+        translation_runner.stop()
         runner.stop()
 
 

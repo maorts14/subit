@@ -16,8 +16,16 @@ from subit.models import (
     CueSet,
     ProcessingRun,
     Project,
+    TranslationBatch,
+    TranslationRun,
 )
-from subit.schemas import AudioTrackOut, ProjectOut, RunCreate, RunOut
+from subit.schemas import (
+    AudioTrackOut,
+    ProjectOut,
+    RunCreate,
+    RunOut,
+    TranslationRunOut,
+)
 
 ACTIVE_RUN_STATUSES = {"queued", "running"}
 
@@ -27,7 +35,12 @@ def _run_out(run: ProcessingRun | None) -> RunOut | None:
         return None
     payload = RunOut.model_validate(run)
     payload.cue_set_id = run.cue_set.id if run.cue_set else None
+    payload.cue_set_revision = run.cue_set.revision_cursor if run.cue_set else None
     return payload
+
+
+def translation_run_out(run: TranslationRun) -> TranslationRunOut:
+    return TranslationRunOut.model_validate(run)
 
 
 def project_out(project: Project) -> ProjectOut:
@@ -46,6 +59,12 @@ def project_out(project: Project) -> ProjectOut:
         updated_at=project.updated_at,
         audio_tracks=[AudioTrackOut.model_validate(track) for track in project.audio_tracks],
         latest_run=_run_out(latest),
+        translation_runs=[
+            translation_run_out(run)
+            for run in sorted(
+                project.translation_runs, key=lambda item: item.created_at, reverse=True
+            )
+        ],
     )
 
 
@@ -55,6 +74,7 @@ def list_projects(session: Session) -> list[ProjectOut]:
         .options(
             selectinload(Project.audio_tracks),
             selectinload(Project.runs).selectinload(ProcessingRun.cue_set),
+            selectinload(Project.translation_runs),
         )
         .order_by(Project.updated_at.desc())
     ).all()
@@ -68,6 +88,7 @@ def get_project(session: Session, project_id: uuid.UUID) -> Project | None:
         .options(
             selectinload(Project.audio_tracks),
             selectinload(Project.runs).selectinload(ProcessingRun.cue_set),
+            selectinload(Project.translation_runs),
         )
     )
 
@@ -171,9 +192,124 @@ def create_run(
     return run
 
 
+def _cue_snapshot(cue: Cue) -> dict:
+    return {
+        "id": str(cue.id),
+        "position": cue.position,
+        "start_ms": cue.start_ms,
+        "end_ms": cue.end_ms,
+        "text": cue.text,
+        "confidence": cue.confidence,
+        "warnings": cue.warnings,
+    }
+
+
+def _translation_chunks(cues: list[Cue], max_cues: int, max_characters: int) -> list[list[Cue]]:
+    chunks: list[list[Cue]] = []
+    current: list[Cue] = []
+    characters = 0
+    for cue in cues:
+        cue_characters = len(cue.text) + 32
+        if current and (len(current) >= max_cues or characters + cue_characters > max_characters):
+            chunks.append(current)
+            current = []
+            characters = 0
+        current.append(cue)
+        characters += cue_characters
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def create_translation_run(
+    session: Session,
+    source_cue_set: CueSet,
+    target_language: str,
+    settings: Settings,
+) -> TranslationRun:
+    if source_cue_set.language != "en":
+        raise ValueError("Only English cue sets can be translated in this POC")
+    if source_cue_set.run_id is None:
+        raise ValueError("The selected cue set is not attached to a transcription run")
+    cues = sorted(source_cue_set.cues, key=lambda cue: cue.position)
+    if not cues:
+        raise ValueError("The selected cue set has no cues")
+    project_id = session.scalar(
+        select(ProcessingRun.project_id).where(ProcessingRun.id == source_cue_set.run_id)
+    )
+    config = {
+        "source_language": "en",
+        "target_language": target_language,
+        "provider": settings.translation_provider,
+        "model": settings.translation_model,
+        "quantization": "4bit-nf4",
+        "batch_size": settings.translation_batch_size,
+        "context_cues": settings.translation_context_cues,
+        "max_batch_characters": settings.translation_max_batch_characters,
+        "max_new_tokens": settings.translation_max_new_tokens,
+        "retry_attempts": settings.translation_retry_attempts,
+    }
+    encoded = json.dumps(config, sort_keys=True, separators=(",", ":")).encode()
+    output_cue_set = CueSet(
+        language=target_language,
+        source_cue_set_id=source_cue_set.id,
+        source_revision=source_cue_set.revision_cursor,
+    )
+    session.add(output_cue_set)
+    session.flush()
+    run = TranslationRun(
+        project_id=project_id,
+        source_cue_set_id=source_cue_set.id,
+        source_revision=source_cue_set.revision_cursor,
+        output_cue_set_id=output_cue_set.id,
+        target_language=target_language,
+        provider=settings.translation_provider,
+        model=settings.translation_model,
+        status="queued",
+        stage="queued",
+        progress=0.0,
+        config=config,
+        config_hash=hashlib.sha256(encoded).hexdigest(),
+        message="Waiting for the local translator",
+        total_cues=len(cues),
+    )
+    session.add(run)
+    session.flush()
+    chunks = _translation_chunks(
+        cues,
+        settings.translation_batch_size,
+        settings.translation_max_batch_characters,
+    )
+    position_to_index = {cue.position: index for index, cue in enumerate(cues)}
+    context_count = settings.translation_context_cues
+    for batch_index, chunk in enumerate(chunks):
+        first_index = position_to_index[chunk[0].position]
+        last_index = position_to_index[chunk[-1].position]
+        before = cues[max(0, first_index - context_count) : first_index]
+        after = cues[last_index + 1 : last_index + 1 + context_count]
+        session.add(
+            TranslationBatch(
+                run_id=run.id,
+                batch_index=batch_index,
+                start_position=chunk[0].position,
+                end_position=chunk[-1].position,
+                input_payload={
+                    "target_language": target_language,
+                    "context_before": [_cue_snapshot(cue) for cue in before],
+                    "cues": [_cue_snapshot(cue) for cue in chunk],
+                    "context_after": [_cue_snapshot(cue) for cue in after],
+                },
+            )
+        )
+    session.commit()
+    session.refresh(run)
+    return run
+
+
 def cue_state(cue: Cue) -> dict:
     return {
         "id": str(cue.id),
+        "source_cue_id": str(cue.source_cue_id) if cue.source_cue_id else None,
         "start_ms": cue.start_ms,
         "end_ms": cue.end_ms,
         "text": cue.text,
@@ -252,6 +388,7 @@ def update_cue(session: Session, cue: Cue, start_ms: int, end_ms: int, text: str
     after = cue_state(cue)
     _record_revision(session, cue.cue_set, "update", {str(cue.id): before}, {str(cue.id): after})
     _renumber_cues(session, cue.cue_set_id)
+    _sync_translation_failures(session, cue.cue_set_id)
     session.commit()
     session.refresh(cue)
     return cue
@@ -287,6 +424,7 @@ def split_cue(
     second = Cue(
         id=second_id,
         cue_set_id=cue.cue_set_id,
+        source_cue_id=cue.source_cue_id,
         position=max_position + 1,
         start_ms=split_ms,
         end_ms=before["end_ms"],
@@ -304,6 +442,7 @@ def split_cue(
         {str(cue.id): cue_state(cue), str(second.id): cue_state(second)},
     )
     _renumber_cues(session, cue.cue_set_id)
+    _sync_translation_failures(session, cue.cue_set_id)
     session.commit()
 
 
@@ -336,6 +475,7 @@ def merge_cue_with_next(session: Session, cue: Cue) -> None:
         {str(cue.id): cue_state(cue), str(following_id): None},
     )
     _renumber_cues(session, cue.cue_set_id)
+    _sync_translation_failures(session, cue.cue_set_id)
     session.commit()
 
 
@@ -364,8 +504,38 @@ def _apply_revision_states(
         cue.text = state["text"]
         cue.confidence = state["confidence"]
         cue.warnings = state["warnings"]
+        cue.source_cue_id = (
+            uuid.UUID(state["source_cue_id"]) if state.get("source_cue_id") else None
+        )
     session.flush()
     _renumber_cues(session, cue_set.id)
+    _sync_translation_failures(session, cue_set.id)
+
+
+def _sync_translation_failures(session: Session, cue_set_id: uuid.UUID) -> None:
+    run = session.scalar(
+        select(TranslationRun).where(TranslationRun.output_cue_set_id == cue_set_id)
+    )
+    if run is None:
+        return
+    batches = list(
+        session.scalars(select(TranslationBatch).where(TranslationBatch.run_id == run.id)).all()
+    )
+    cues = list(session.scalars(select(Cue).where(Cue.cue_set_id == cue_set_id)).all())
+    for batch in batches:
+        source_ids = {cue["id"] for cue in batch.input_payload["cues"]}
+        batch.failed_cues = sum(
+            "translation_failed" in cue.warnings
+            for cue in cues
+            if cue.source_cue_id and str(cue.source_cue_id) in source_ids
+        )
+        if batch.status in {"completed", "completed_with_warnings"}:
+            batch.status = "completed_with_warnings" if batch.failed_cues else "completed"
+    run.failed_cues = sum(batch.failed_cues for batch in batches)
+    if run.status == "ready_with_warnings" and run.failed_cues == 0:
+        run.status = "ready"
+        run.stage = "ready"
+        run.message = "Hebrew subtitles are ready to review"
 
 
 def move_revision_cursor(session: Session, cue_set: CueSet, direction: str) -> None:

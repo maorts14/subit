@@ -33,6 +33,29 @@ class RunOut(BaseModel):
     started_at: datetime | None
     completed_at: datetime | None
     cue_set_id: uuid.UUID | None = None
+    cue_set_revision: int | None = None
+
+
+class TranslationRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    source_cue_set_id: uuid.UUID
+    source_revision: int
+    output_cue_set_id: uuid.UUID | None
+    target_language: str
+    status: str
+    stage: str
+    progress: float
+    message: str
+    error_message: str | None
+    cancel_requested: bool
+    total_cues: int
+    failed_cues: int
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
 
 
 class ProjectOut(BaseModel):
@@ -49,6 +72,7 @@ class ProjectOut(BaseModel):
     updated_at: datetime
     audio_tracks: list[AudioTrackOut]
     latest_run: RunOut | None
+    translation_runs: list[TranslationRunOut]
 
 
 class ProjectCreate(BaseModel):
@@ -73,6 +97,7 @@ class CueOut(BaseModel):
 
     id: uuid.UUID
     cue_set_id: uuid.UUID
+    source_cue_id: uuid.UUID | None
     position: int
     start_ms: int
     end_ms: int
@@ -83,11 +108,18 @@ class CueOut(BaseModel):
 
 class CueSetOut(BaseModel):
     id: uuid.UUID
-    run_id: uuid.UUID
+    run_id: uuid.UUID | None
+    language: str
+    source_cue_set_id: uuid.UUID | None
+    source_revision: int | None
     revision_cursor: int
     can_undo: bool
     can_redo: bool
     cues: list[CueOut]
+
+
+class TranslationRunCreate(BaseModel):
+    target_language: str = Field(default="he", pattern="^he$")
 
 
 class CueUpdate(BaseModel):

@@ -31,6 +31,14 @@ if (-not (Test-Path $VenvPython)) {
 }
 
 & $VenvPython -m pip install --upgrade pip
+if (Get-Command "nvidia-smi" -ErrorAction SilentlyContinue) {
+    Write-Host "Installing the CUDA-enabled PyTorch runtime..."
+    & $VenvPython -m pip install `
+        --index-url "https://download.pytorch.org/whl/cu128" `
+        "torch==2.8.0+cu128" `
+        "torchvision==0.23.0+cu128" `
+        "torchaudio==2.8.0+cu128"
+}
 & $VenvPython -m pip install -e "${ProjectRoot}[dev]"
 
 Push-Location (Join-Path $ProjectRoot "frontend")

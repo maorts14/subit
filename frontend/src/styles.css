@@ -36,7 +36,7 @@ button { color: inherit; }
 .project-link:hover, .project-link.active { color: var(--ink); background: #141614; border-left-color: var(--accent); }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #4d514d; display: inline-block; }
 .status-dot.running, .status-dot.queued { background: var(--accent); box-shadow: 0 0 0 4px #d7ff5315; animation: breathe 1.5s ease-in-out infinite; }
-.status-dot.ready { background: #7ee3ad; }
+.status-dot.ready, .status-dot.ready_with_warnings { background: #7ee3ad; }
 .status-dot.failed { background: var(--danger); }
 .system-readout { border-top: 1px solid var(--line); padding: 18px 8px 0; display: flex; align-items: flex-start; gap: 10px; }
 .system-light { margin-top: 5px; width: 7px; height: 7px; background: var(--danger); border-radius: 50%; }
@@ -90,7 +90,7 @@ button:disabled { opacity: .35; cursor: default; }
 .media-strip { display: flex; gap: 0; border-bottom: 1px solid var(--line); }
 .media-strip span { min-width: 150px; padding: 18px 28px 18px 0; color: #c7cbc5; font-size: 14px; }
 .media-strip small { display: block; margin-bottom: 5px; color: #686e68; font-size: 8px; letter-spacing: .12em; }
-.run-setup, .run-progress, .cue-editor { margin-top: 34px; border-top: 1px solid var(--line); padding-top: 24px; }
+.run-setup, .run-progress, .translation-panel, .cue-editor { margin-top: 34px; border-top: 1px solid var(--line); padding-top: 24px; }
 .section-title, .editor-toolbar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 26px; }
 .run-setup > label { margin-top: 24px; }
 .run-setup select { width: 100%; max-width: 780px; padding: 13px 14px; }
@@ -104,6 +104,7 @@ button:disabled { opacity: .35; cursor: default; }
 .run-badge { padding: 6px 9px; border: 1px solid var(--line); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
 .run-badge.running, .run-badge.queued { color: var(--accent); border-color: #59682c; }
 .run-badge.ready { color: #7ee3ad; border-color: #315944; }
+.run-badge.ready_with_warnings { color: #dbbc74; border-color: #68572f; }
 .run-badge.failed { color: var(--danger); border-color: #683329; }
 .progress-track { height: 3px; background: #252825; overflow: hidden; }
 .progress-track i { display: block; height: 100%; background: var(--accent); transition: width .5s ease; }
@@ -117,6 +118,17 @@ button:disabled { opacity: .35; cursor: default; }
 .run-message { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 18px; padding-top: 18px; }
 .run-message > span { color: var(--accent); font-size: 26px; font-variant-numeric: tabular-nums; }
 .run-message p { margin: 0; font-size: 12px; }
+
+.translation-start { display: grid; grid-template-columns: 220px minmax(260px, 1fr) auto; align-items: end; gap: 22px; max-width: 900px; }
+.translation-start label { margin: 0; }
+.translation-start select { display: block; width: 100%; margin-top: 7px; padding: 10px 12px; }
+.translation-start p { margin: 0 0 9px; font-size: 12px; }
+.translation-readout { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 18px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.translation-readout strong { color: var(--accent); font-size: 24px; font-variant-numeric: tabular-nums; }
+.translation-readout p { margin: 0; font-size: 12px; }
+.language-switch { display: flex; gap: 7px; padding-top: 16px; }
+.language-switch button.active { border-color: var(--accent); color: var(--accent); }
+.language-switch button:last-child { margin-left: auto; }
 
 .toolbar-actions { display: flex; gap: 7px; }
 .filter-bar { display: grid; grid-template-columns: minmax(240px, 1fr) auto auto; align-items: center; gap: 20px; padding: 11px 0; border-block: 1px solid var(--line); }
@@ -133,6 +145,7 @@ button:disabled { opacity: .35; cursor: default; }
 .time-fields input { width: 100%; padding: 7px 8px; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10px; }
 .time-fields span { color: #5c625c; text-align: center; }
 .cue-row textarea { width: 100%; resize: vertical; min-height: 57px; padding: 9px 10px; line-height: 1.45; }
+.cue-editor.hebrew .cue-row textarea { direction: rtl; text-align: right; font-family: Arial, "Segoe UI", sans-serif; font-size: 15px; }
 .cue-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; color: var(--muted); font-size: 10px; }
 .cue-meta i { padding: 3px 5px; background: #332a17; color: #dbbc74; font-style: normal; font-size: 8px; text-transform: uppercase; }
 .save-state { color: #7ee3ad; }

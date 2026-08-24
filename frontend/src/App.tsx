@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from './api'
-import type { AudioTrack, Cue, CueSet, Project, Run, SystemStatus } from './types'
+import type { AudioTrack, Cue, CueSet, Project, Run, SystemStatus, TranslationRun } from './types'
 
 const ACTIVE_STATUSES = new Set(['queued', 'running'])
 const RESUMABLE_STATUSES = new Set(['failed', 'interrupted', 'cancelled'])
@@ -60,7 +60,13 @@ function App() {
     const project = await api.project(id)
     setActiveProject(project)
     setScreen('project')
-    const cueSetId = project.latest_run?.cue_set_id || project.active_cue_set_id
+    const englishCueSetId = project.latest_run?.cue_set_id || project.active_cue_set_id
+    const latestTranslation = project.translation_runs.find((translation) =>
+      translation.source_cue_set_id === englishCueSetId &&
+      translation.source_revision === project.latest_run?.cue_set_revision &&
+      ['ready', 'ready_with_warnings'].includes(translation.status),
+    )
+    const cueSetId = latestTranslation?.output_cue_set_id || englishCueSetId
     setCueSet(cueSetId ? await api.cueSet(cueSetId) : null)
   }, [])
 
@@ -88,6 +94,27 @@ function App() {
     }, 1000)
     return () => window.clearInterval(timer)
   }, [activeProject?.id, activeProject?.latest_run?.id, activeProject?.latest_run?.status, loadProject, refreshProjects])
+
+  useEffect(() => {
+    const translation = activeProject?.translation_runs.find((run) => ACTIVE_STATUSES.has(run.status))
+    if (!activeProject || !translation) return
+    const timer = window.setInterval(async () => {
+      try {
+        const current = await api.translationRun(translation.id)
+        setActiveProject((project) => project ? {
+          ...project,
+          translation_runs: project.translation_runs.map((run) => run.id === current.id ? current : run),
+        } : project)
+        if (!ACTIVE_STATUSES.has(current.status)) {
+          await loadProject(activeProject.id)
+          await refreshProjects()
+        }
+      } catch (reason) {
+        setError((reason as Error).message)
+      }
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [activeProject?.id, activeProject?.translation_runs, loadProject, refreshProjects])
 
   async function createProject(sourcePath: string) {
     try {
@@ -285,6 +312,13 @@ function ProjectWorkspace({
   }, [project.id, project.selected_audio_track_index, project.audio_tracks])
 
   const run = project.latest_run
+  const englishCueSetId = run?.cue_set_id || project.active_cue_set_id
+  const englishRevision = cueSet?.id === englishCueSetId
+    ? cueSet.revision_cursor
+    : run?.cue_set_revision
+  const translation = project.translation_runs.find(
+    (item) => item.source_cue_set_id === englishCueSetId && item.source_revision === englishRevision,
+  )
 
   async function start() {
     if (trackIndex === undefined) return
@@ -304,6 +338,48 @@ function ProjectWorkspace({
     try {
       const next = action === 'cancel' ? await api.cancelRun(run.id) : await api.resumeRun(run.id)
       onProject({ ...project, latest_run: next })
+    } catch (reason) {
+      onError((reason as Error).message)
+    }
+  }
+
+  function updateTranslation(next: TranslationRun) {
+    onProject({
+      ...project,
+      translation_runs: [next, ...project.translation_runs.filter((item) => item.id !== next.id)],
+    })
+  }
+
+  async function startTranslation() {
+    if (!englishCueSetId) return
+    try {
+      onError(null)
+      updateTranslation(await api.startTranslation(englishCueSetId, 'he'))
+    } catch (reason) {
+      onError((reason as Error).message)
+    }
+  }
+
+  async function translationAction(action: 'cancel' | 'resume' | 'retry') {
+    if (!translation) return
+    try {
+      onError(null)
+      const next = action === 'cancel'
+        ? await api.cancelTranslation(translation.id)
+        : action === 'resume'
+          ? await api.resumeTranslation(translation.id)
+          : await api.retryFailedTranslation(translation.id)
+      updateTranslation(next)
+    } catch (reason) {
+      onError((reason as Error).message)
+    }
+  }
+
+  async function selectCueSet(id: string | null) {
+    if (!id) return
+    try {
+      onError(null)
+      onCueSet(await api.cueSet(id))
     } catch (reason) {
       onError((reason as Error).message)
     }
@@ -371,6 +447,19 @@ function ProjectWorkspace({
         <RunProgress run={run} onCancel={() => runAction('cancel')} onResume={() => runAction('resume')} />
       )}
 
+      {englishCueSetId && run?.status === 'ready' && (
+        <TranslationPanel
+          translation={translation}
+          selectedLanguage={cueSet?.language || 'en'}
+          onStart={startTranslation}
+          onCancel={() => translationAction('cancel')}
+          onResume={() => translationAction('resume')}
+          onRetry={() => translationAction('retry')}
+          onEnglish={() => selectCueSet(englishCueSetId)}
+          onHebrew={() => selectCueSet(translation?.output_cue_set_id || null)}
+        />
+      )}
+
       {cueSet && run && (
         <CueEditor cueSet={cueSet} onCueSet={onCueSet} onError={onError} />
       )}
@@ -405,6 +494,63 @@ function RunProgress({ run, onCancel, onResume }: { run: Run; onCancel: () => vo
   )
 }
 
+function TranslationPanel({
+  translation,
+  selectedLanguage,
+  onStart,
+  onCancel,
+  onResume,
+  onRetry,
+  onEnglish,
+  onHebrew,
+}: {
+  translation: TranslationRun | undefined
+  selectedLanguage: string
+  onStart: () => void
+  onCancel: () => void
+  onResume: () => void
+  onRetry: () => void
+  onEnglish: () => void
+  onHebrew: () => void
+}) {
+  const ready = translation && ['ready', 'ready_with_warnings'].includes(translation.status)
+  return (
+    <section className="translation-panel">
+      <div className="section-title">
+        <div><span className="eyebrow">TRANSLATION</span><h2>Hebrew subtitle pass</h2></div>
+        {translation && <span className={`run-badge ${translation.status}`}>{translation.status.replaceAll('_', ' ')}</span>}
+      </div>
+      {!translation ? (
+        <div className="translation-start">
+          <label>Target language
+            <select value="he" disabled><option value="he">Hebrew</option></select>
+          </label>
+          <p>Uses the saved English cue set directly. Timing and cue order stay unchanged.</p>
+          <button className="primary" onClick={onStart}>Generate Hebrew subtitles</button>
+        </div>
+      ) : (
+        <>
+          <div className="progress-track"><i style={{ width: `${Math.round(translation.progress * 100)}%` }} /></div>
+          <div className="translation-readout">
+            <strong>{Math.round(translation.progress * 100)}%</strong>
+            <p>{translation.error_message || translation.message}</p>
+            {ACTIVE_STATUSES.has(translation.status) && <button onClick={onCancel}>Cancel safely</button>}
+            {RESUMABLE_STATUSES.has(translation.status) && <button className="primary small" onClick={onResume}>Resume</button>}
+            {translation.status === 'ready_with_warnings' && <button onClick={onRetry}>Retry {translation.failed_cues} failed</button>}
+          </div>
+          {ready && (
+            <div className="language-switch" aria-label="Subtitle language">
+              <button className={selectedLanguage === 'en' ? 'active' : ''} onClick={onEnglish}>English</button>
+              <button className={selectedLanguage === 'he' ? 'active' : ''} onClick={onHebrew}>עברית</button>
+              <button onClick={onStart}>New Hebrew run</button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 function CueEditor({
   cueSet,
   onCueSet,
@@ -435,17 +581,17 @@ function CueEditor({
   }
 
   return (
-    <section className="cue-editor">
+    <section className={`cue-editor ${cueSet.language === 'he' ? 'hebrew' : ''}`}>
       <div className="editor-toolbar">
         <div>
-          <span className="eyebrow">CUE SET / {cueSet.cues.length} CUES</span>
-          <h2>Subtitle review</h2>
+          <span className="eyebrow">{cueSet.language.toUpperCase()} CUE SET / {cueSet.cues.length} CUES</span>
+          <h2>{cueSet.language === 'he' ? 'Hebrew subtitle review' : 'English subtitle review'}</h2>
         </div>
         <div className="toolbar-actions">
           <button disabled={!cueSet.can_undo || busy} onClick={() => action(() => api.undo(cueSet.id))}>Undo</button>
           <button disabled={!cueSet.can_redo || busy} onClick={() => action(() => api.redo(cueSet.id))}>Redo</button>
-          <a className="export" href={`/api/runs/${cueSet.run_id}/export/srt`}>Export SRT</a>
-          <a href={`/api/runs/${cueSet.run_id}/export/json`}>JSON</a>
+          <a className="export" href={`/api/cue-sets/${cueSet.id}/export/srt`}>Export SRT</a>
+          <a href={`/api/cue-sets/${cueSet.id}/export/json`}>JSON</a>
         </div>
       </div>
       <div className="filter-bar">
@@ -516,7 +662,7 @@ function CueRow({
         <span>→</span>
         <input value={end} onChange={(event) => { setEnd(event.target.value); schedule(text, start, event.target.value) }} aria-label={`Cue ${cue.position} end`} />
       </div>
-      <textarea value={text} onChange={(event) => { setText(event.target.value); schedule(event.target.value, start, end) }} rows={2} aria-label={`Cue ${cue.position} text`} />
+      <textarea dir="auto" value={text} onChange={(event) => { setText(event.target.value); schedule(event.target.value, start, end) }} rows={2} aria-label={`Cue ${cue.position} text`} />
       <div className="cue-meta">
         <span>{cue.confidence === null ? '—' : `${Math.round(cue.confidence * 100)}%`}</span>
         <span className={`save-state ${saveState}`}>{saveState === 'idle' ? '' : saveState}</span>

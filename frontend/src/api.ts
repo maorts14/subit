@@ -1,4 +1,4 @@
-import type { CueSet, Project, Run, SystemStatus } from './types'
+import type { CueSet, Project, Run, SystemStatus, TranslationRun } from './types'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -35,6 +35,18 @@ export const api = {
   cancelRun: (id: string) => request<Run>(`/api/runs/${id}/cancel`, { method: 'POST' }),
   resumeRun: (id: string) => request<Run>(`/api/runs/${id}/resume`, { method: 'POST' }),
   cueSet: (id: string) => request<CueSet>(`/api/cue-sets/${id}`),
+  startTranslation: (cueSetId: string, target_language = 'he') =>
+    request<TranslationRun>(`/api/cue-sets/${cueSetId}/translations`, {
+      method: 'POST',
+      body: JSON.stringify({ target_language }),
+    }),
+  translationRun: (id: string) => request<TranslationRun>(`/api/translation-runs/${id}`),
+  cancelTranslation: (id: string) =>
+    request<TranslationRun>(`/api/translation-runs/${id}/cancel`, { method: 'POST' }),
+  resumeTranslation: (id: string) =>
+    request<TranslationRun>(`/api/translation-runs/${id}/resume`, { method: 'POST' }),
+  retryFailedTranslation: (id: string) =>
+    request<TranslationRun>(`/api/translation-runs/${id}/retry-failed`, { method: 'POST' }),
   updateCue: (id: string, payload: { start_ms: number; end_ms: number; text: string }) =>
     request<CueSet>(`/api/cues/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   splitCue: (id: string) =>
