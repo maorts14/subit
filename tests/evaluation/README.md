@@ -4,7 +4,14 @@ This feature test uses five short clips cut from Blender Foundation's *Tears of 
 
 - `prepare_blender_clips.py` creates the MP4 clips and shifted reference SRT files from downloaded masters.
 - `evaluate_srt.py` reports word error rate, subtitle-activity timing precision/recall/IoU, overlapping cues, and diagnostic warnings.
+- `prepare_ava_speech.py` prepares one 15-minute, heavily noisy English movie excerpt from
+  Google's CC BY 4.0 AVA-Speech dataset.
+- `evaluate_speech_coverage.py` measures whether generated cues cover human-labeled clean,
+  music-masked, and noise-masked movie speech.
+- `evaluate_vad_coverage.py` measures the current or experimental Silero VAD profile against
+  the same labels without rerunning Large-v3.
 - `test_evaluate_srt.py` checks the SRT parser and word edit-distance calculation.
+- `test_evaluate_speech_coverage.py` checks category coverage and no-speech activity metrics.
 
 Run the metric unit test:
 
@@ -70,3 +77,10 @@ This benchmark measures translation text quality with chrF++ and BLEU. Sintel re
 video/timing check; MTTT is the modern-Hebrew language-quality check.
 
 Source: [Multitarget TED Talks Task](https://www.cs.jhu.edu/~kevinduh/a/multitarget-tedtalks/).
+
+## Hard movie speech-coverage reference
+
+AVA-Speech densely labels real movie speech as clean, under music, under noise, or no
+speech. It has no reference words, so use it for missing-cue coverage and keep the Blender
+open movies for WER. The complete download, preparation, run, and comparison commands are
+in [the architecture and test guide](../../docs/ARCHITECTURE_AND_TESTING.md#ava-speech-hard-movie-coverage-evaluation).

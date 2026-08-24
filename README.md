@@ -100,7 +100,9 @@ TranslateGemma is gated. Before its first run, accept the model terms at
 and authenticate locally with `.\.venv\Scripts\hf.exe auth login`. Never paste the token
 into the application or commit it to the repository.
 
-See [tests/README.md](tests/README.md) for the feature test layout.
+See [the architecture and test guide](docs/ARCHITECTURE_AND_TESTING.md) for the complete
+workflow, transcription-recall research, hard movie benchmark, and exact test commands.
+The compact feature test layout remains in [tests/README.md](tests/README.md).
 
 ## Persistence interactions
 

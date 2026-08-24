@@ -51,3 +51,25 @@ The saved 1,459-cue movie Cue Set then completed as 92 checkpointed 16-cue batch
 including a cancel/resume cycle, with zero translation failures. The exported SRT
 contains 1,459 nonempty consecutive cues and preserves every English source timestamp.
 Source transcription warnings are carried into the translated Cue Set for review.
+
+## Hard movie speech coverage
+
+Run on 2026-08-24 using the unchanged Large-v3 pipeline and the prepared 15-minute
+`ava-zC5Fh2tTS1U` AVA-Speech sample. The English-language movie excerpt has 10:53 of
+human-labeled speech, dominated by strong accents and background noise.
+
+| Measurement | Result |
+| --- | ---: |
+| End-to-end runtime | 4:56 |
+| Generated cues | 123 |
+| Current Silero VAD speech coverage | 39.3% |
+| Finished subtitle speech coverage | 37.5% |
+| Current VAD coverage under music | 20.1% |
+| Current VAD coverage under noise | 41.0% |
+
+The similarity between VAD and final subtitle coverage isolates the primary missing-cue
+failure before Whisper decoding. Lowering the VAD threshold to 0.35 increased coverage
+to 48.3%; threshold 0.25 increased it to 54.7%, but also increased activity inside
+human-labeled no-speech from 10.1% to 24.4%. The next implementation should therefore use
+permissive VAD to generate targeted rescue regions rather than globally replacing the
+current precision pass.
