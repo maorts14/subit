@@ -25,9 +25,9 @@ class Settings(BaseSettings):
     chunk_seconds: int = 600
     translation_provider: str = "translategemma"
     translation_model: str = "google/translategemma-4b-it"
-    translation_batch_size: int = 40
+    translation_batch_size: int = 16
     translation_context_cues: int = 4
-    translation_max_batch_characters: int = 5000
+    translation_max_batch_characters: int = 2500
     translation_max_new_tokens: int = 2048
     translation_retry_attempts: int = 3
 

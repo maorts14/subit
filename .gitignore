@@ -19,3 +19,4 @@ frontend/vite.config.d.ts
 *.log
 .coverage
 htmlcov/
+hf_token

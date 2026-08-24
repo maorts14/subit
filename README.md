@@ -108,7 +108,7 @@ See [tests/README.md](tests/README.md) for the feature test layout.
 - Starting a run inserts one run and updates the selected track in one transaction.
 - Starting translation uses three reads (cue set, cues, and owning project), then snapshots the revision and inserts the output Cue Set, Translation Run, and all batches in one transaction.
 - Progress performs one rate-limited write per stage or chunk checkpoint.
-- Each translation batch uses four bounded ORM reads (run, batch, existing output range, and batch totals) and one write transaction for up to 40 cues plus progress.
+- Each translation batch uses four bounded ORM reads (run, batch, existing output range, and batch totals) and one write transaction for up to 16 cues plus progress.
 - A settled cue edit reads its neighbors, updates the cue, inserts one revision, and advances the revision cursor in one transaction.
 - Export reads the active cue set once, writes a versioned file, and updates one artifact reference.
 

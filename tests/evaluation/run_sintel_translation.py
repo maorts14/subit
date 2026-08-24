@@ -4,10 +4,9 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from evaluate_srt import SubtitleCue, parse_srt, render_srt
 from subit.config import Settings
 from subit.translation import load_translation_provider, translate_payload
-
-from tests.evaluation.evaluate_srt import SubtitleCue, parse_srt, render_srt
 
 
 def character_ngrams(text: str, size: int = 3) -> Counter[str]:

@@ -50,6 +50,10 @@ def parse_tagged_text(text: str) -> dict[int, str]:
     return translations
 
 
+def generation_token_limit(source_tokens: int, configured_limit: int) -> int:
+    return min(configured_limit, max(64, source_tokens * 2 + 32))
+
+
 def translate_payload(provider: TranslationProvider, payload: dict) -> list[TranslatedCue]:
     context = [*payload["context_before"], *payload["cues"], *payload["context_after"]]
     translated = provider.translate(tagged_text(context), "en", payload["target_language"])
@@ -57,7 +61,7 @@ def translate_payload(provider: TranslationProvider, payload: dict) -> list[Tran
     results = []
     for cue in payload["cues"]:
         text = parsed.get(cue["position"])
-        warnings: list[str] = []
+        warnings = list(cue["warnings"])
         if text is None:
             try:
                 text = provider.translate(cue["text"], "en", payload["target_language"]).strip()
@@ -65,7 +69,7 @@ def translate_payload(provider: TranslationProvider, payload: dict) -> list[Tran
                 text = ""
         if not text:
             text = cue["text"]
-            warnings = ["translation_failed"]
+            warnings.append("translation_failed")
         results.append(
             TranslatedCue(
                 source_id=cue["id"],
@@ -100,14 +104,14 @@ class TranslateGemmaProvider:
             load_in_4bit=True,
             bnb_4bit_quant_type="nf4",
             bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.float16,
+            bnb_4bit_compute_dtype=torch.bfloat16,
         )
         self.processor = AutoProcessor.from_pretrained(model_id, cache_dir=str(model_dir))
         self.model = AutoModelForImageTextToText.from_pretrained(
             model_id,
             cache_dir=str(model_dir),
             device_map="auto",
-            dtype=torch.float16,
+            dtype=torch.bfloat16,
             low_cpu_mem_usage=True,
             quantization_config=quantization,
         )
@@ -135,11 +139,13 @@ class TranslateGemmaProvider:
             return_tensors="pt",
         ).to(self.model.device)
         input_length = inputs["input_ids"].shape[-1]
+        source_tokens = len(self.processor.tokenizer(text, add_special_tokens=False)["input_ids"])
         with self.torch.inference_mode():
             generation = self.model.generate(
                 **inputs,
                 do_sample=False,
-                max_new_tokens=self.max_new_tokens,
+                max_new_tokens=generation_token_limit(source_tokens, self.max_new_tokens),
+                pad_token_id=self.processor.tokenizer.eos_token_id,
             )
         return self.processor.decode(
             generation[0][input_length:],

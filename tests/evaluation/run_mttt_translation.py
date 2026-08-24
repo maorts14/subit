@@ -52,7 +52,7 @@ def main() -> None:
                 "context_after": source_cues[end : end + context],
             }
             translated.extend(translate_payload(provider, payload))
-            print(f"Translated {end} of {len(source_cues)} reference sentences")
+            print(f"Translated {end} of {len(source_cues)} reference sentences", flush=True)
     finally:
         provider.close()
     hypotheses = [item.text for item in translated]

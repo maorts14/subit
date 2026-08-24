@@ -1,4 +1,4 @@
-from subit.translation import parse_tagged_text, translate_payload
+from subit.translation import generation_token_limit, parse_tagged_text, translate_payload
 from subit.translation_runner import translate_with_retries, translation_completion_status
 
 
@@ -60,6 +60,21 @@ def test_missing_tag_is_retried_as_one_cue() -> None:
     assert translate_payload(MissingTagProvider(), payload)[0].text == "תרגום יחיד"
 
 
+def test_source_review_warnings_are_preserved() -> None:
+    source = cue(1, "Hello")
+    source["warnings"] = ["low_confidence"]
+    payload = {
+        "target_language": "he",
+        "context_before": [],
+        "cues": [source],
+        "context_after": [],
+    }
+
+    translated = translate_payload(FakeProvider(), payload)
+
+    assert translated[0].warnings == ["low_confidence"]
+
+
 def test_gpu_oom_reduces_batch_without_switching_provider() -> None:
     class OomProvider(FakeProvider):
         def translate(self, text: str, source_language: str, target_language: str) -> str:
@@ -83,6 +98,12 @@ def test_gpu_oom_reduces_batch_without_switching_provider() -> None:
 def test_tag_parser_ignores_context_outside_tags() -> None:
     parsed = parse_tagged_text("prefix\n<subit_000007>  שלום   עולם </subit_000007>\nsuffix")
     assert parsed == {7: "שלום עולם"}
+
+
+def test_generation_budget_scales_with_source_and_honors_cap() -> None:
+    assert generation_token_limit(5, 2048) == 64
+    assert generation_token_limit(100, 2048) == 232
+    assert generation_token_limit(2000, 2048) == 2048
 
 
 def test_failure_threshold_allows_under_five_percent_only() -> None:
